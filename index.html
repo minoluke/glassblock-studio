@@ -50,14 +50,15 @@ input[type=range]{width:100%}select{width:100%;padding:4px;margin-top:2px;backgr
 <div class="view"><div class="row"><button class="btn primary" id="hq">高画質で描く</button><a class="btn" id="dl" download="glassblock.png">画像を保存</a><button class="btn" id="keep">比較用に残す</button></div>
 <div class="status" id="st">準備中…</div><img id="img" alt="レンダリング結果">
 <div class="hist" id="hist"></div>
-<div class="note">「写真と照合済み」のプリセットは、正面の写真と見た目の統計が合格ラインに入った条件。それ以外は同じガラスで条件を変えた予測。<br>高画質は 30 秒〜数分かかります(パソコンの速さによる)。</div></div>
+<div class="note">「写真と照合済み」のプリセットは、正面の写真と見た目の統計が合格ラインに入った条件。それ以外は同じガラスで条件を変えた予測。<br>高画質は 30 秒〜数分かかります(パソコンの速さによる)。</div>
+<div class="note" id="ver" style="margin-top:8px"></div></div>
 </div>
 
 <script>
 {
 const $ = id => document.getElementById(id);
 const LS = "gbstudio_pw";
-let key, w, C, CH, PRE, GUI, st, timer = null, busy = false, pending = null, seq = 0, tick = null;
+let key, w, C, CH, PRE, GUI, st, timer = null, busy = false, pending = null, seq = 0, tick = null, server = false;
 
 async function derive(pw) {
   const meta = await (await fetch("meta.json", { cache: "no-cache" })).json();
@@ -140,7 +141,12 @@ function send(job) {
   const label = job.hq ? "高画質で描画中…" : "下書きを描画中…";
   $("st").textContent = label;
   clearInterval(tick); tick = setInterval(() => { $("st").textContent = label + elapsed() + (pending ? " ・ 終わったら最新の設定で描き直します" : "") }, 1000);
-  w.postMessage({ type: "render", id: job.id, q: job.q, res: job.res, ss: job.ss, hq: job.hq });
+  if (!server) { w.postMessage({ type: "render", id: job.id, q: job.q, res: job.res, ss: job.ss, hq: job.hq }); return }
+  // 手元版:このパソコンの Python(scripts/studio.py)に描いてもらう
+  fetch("render?" + new URLSearchParams(Object.assign({}, job.q, { res: job.res, ss: job.ss }))).then(async r => {
+    if (!r.ok) return fail(await r.text());
+    done({ png: await r.arrayBuffer(), dt: +r.headers.get("X-Render-Sec") });
+  }).catch(() => fail("手元のサーバーにつながりません(scripts/studio.py が動いているか確認してください)"));
 }
 function done(m) {
   busy = false; clearInterval(tick);
@@ -159,8 +165,11 @@ $("keep").onclick = () => {
 };
 $("login").onsubmit = e => { e.preventDefault(); login($("pw").value, $("remember").checked) };
 
-// パスワードつきで作ったときだけ入力欄を出す
-fetch("meta.json", { cache: "no-cache" }).then(r => r.json()).then(meta => {
+// meta.json で動き方を決める。engine=server:手元版(計算は scripts/studio.py)、pyodide:公開版(計算はブラウザ内)
+// パスワードつきで作った公開版のときだけ入力欄を出す
+fetch("meta.json", { cache: "no-cache" }).then(r => r.json()).then(async meta => {
+  $("ver").textContent = "版 " + (meta.version || "?") + (meta.engine === "server" ? " ・ 手元版(このパソコンの Python で計算)" : " ・ 公開版(ブラウザの中で計算)");
+  if (meta.engine === "server") { server = true; ready(await (await fetch("ui.json", { cache: "no-cache" })).json()); return }
   if (!meta.salt) { key = null; start(); return }
   $("loading").hidden = true; $("login").hidden = false;
   let saved = null; try { saved = localStorage.getItem(LS) } catch {}

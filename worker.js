@@ -31,14 +31,10 @@ import sys, os, json, warnings
 warnings.filterwarnings("ignore")
 os.chdir("/app"); sys.path[:0] = ["/app", "/app/scripts"]
 import studio
+ui = lambda: json.dumps(studio.ui_config(), ensure_ascii=False)
 
-def ui():
-    return json.dumps(dict(C=studio.CONTROLS, CH=studio.CHOICES, PRE=studio.PRESETS, BASE=studio.DEFAULT,
-                           GUI=studio.GLASS_UI), ensure_ascii=False)
-
-def render(qs, res, ss):
-    q = {**{k: str(v) for k, v in studio.BASE.items()}, **{k: str(v) for k, v in json.loads(qs).items()}}
-    png, dt = studio.render_png(q, int(min(max(res, 64), 1200)), int(min(max(ss, 1), 3)))
+def render(qs, res, ss):   # 手元のサーバーと同じ入口(studio.render_query)で描く
+    png, dt = studio.render_query(json.loads(qs), res, ss)
     with open("/tmp/out.png", "wb") as f:
         f.write(png)
     return dt
