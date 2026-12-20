@@ -27,9 +27,8 @@ select{width:100%;padding:4px 18px 4px 0;background:none;border:0;border-bottom:
   background-position:calc(100% - 8px) 55%,calc(100% - 4px) 55%;background-size:4px 4px;background-repeat:no-repeat}
 select:focus{outline:none;border-bottom-color:var(--fg)}
 .opts{display:flex;gap:16px;margin-top:12px;align-items:center;font-size:12.5px}
-.chip,.ghost{border:0;background:none;padding:0;cursor:pointer;color:var(--faint)}
-.chip[aria-pressed=true]{color:var(--fg)}
-.chip:hover,.ghost:hover{color:var(--fg)}
+.ghost{border:0;background:none;padding:0;cursor:pointer}
+.ghost:hover{color:var(--fg)}
 .ghost{margin-left:auto;color:var(--mut)}
 #controls{flex:1}
 .grp>summary{list-style:none;cursor:pointer;padding:9px 24px;display:flex;gap:12px;align-items:baseline;user-select:none}
@@ -42,6 +41,7 @@ select:focus{outline:none;border-bottom-color:var(--fg)}
 .item{padding:4px 0}
 .lab{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px}
 .lab label{flex:1;position:relative}
+.lab label[title]{text-decoration:underline dotted var(--faint);text-underline-offset:3px;cursor:help}
 .item.chg .lab label::before{content:"";position:absolute;left:-11px;top:.7em;width:4px;height:4px;border-radius:50%;background:var(--fg)}
 .val{display:flex;align-items:center;gap:2px;white-space:nowrap;color:var(--mut);font-size:12px}
 .num{width:56px;font-size:12.5px;text-align:right;background:none;border:0;border-bottom:1px solid transparent;padding:0 2px;color:var(--fg);-moz-appearance:textfield;font-variant-numeric:tabular-nums}
@@ -57,8 +57,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height
 input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:var(--fg);border:0}
 input[type=range]:focus-visible{outline:1px dotted var(--mut);outline-offset:2px}
 .item select{margin-top:2px}
-.hint{display:none;color:var(--mut);font-size:11.5px;line-height:1.5;margin-top:1px}
-body.hints .hint{display:block}
 #ver{color:var(--faint);font-size:11px;padding:16px 24px 6px}
 /* 右:作品のように中央に置き、下にキャプション */
 .view{display:flex;flex-direction:column;min-width:0;min-height:0;padding:24px 32px 18px}
@@ -117,8 +115,6 @@ body.hints .hint{display:block}
   <div class="phead">
     <select id="preset" aria-label="プリセット"></select>
     <div class="opts">
-      <button class="chip" id="adv" aria-pressed="false">詳細</button>
-      <button class="chip" id="hints" aria-pressed="false">説明</button>
       <button class="ghost" id="fold">すべて閉じる</button>
     </div>
   </div>
@@ -144,13 +140,11 @@ body.hints .hint{display:block}
 <script>
 {
 const $ = id => document.getElementById(id);
-const LS = "gbstudio_pw", PREF = "gbstudio_ui2";   // 覚えるのは「詳細」「説明」だけ(開閉と 3D の視点は毎回同じところから)
+const LS = "gbstudio_pw";
 let key, w, G, GO, C, CH, PRE, GUI, GEO, st, ref, version = "";
 let timer = null, busy = false, pending = null, seq = 0, tick = null, server = false;
 let v3 = null, v3loading = false;
 const items = {};
-const pref = (() => { try { return JSON.parse(localStorage.getItem(PREF)) || {} } catch { return {} } })();
-const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)) } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function derive(pw) {
@@ -203,14 +197,10 @@ function ready(ui) {
 }
 
 // ---- 左のつまみ:グループごとに開閉。今の設定で効かない項目と「詳細」は隠す ----
-function toggle(id, on) { $(id).setAttribute("aria-pressed", on ? "true" : "false") }
 function build() {
   const ps = $("preset");
-  ps.innerHTML = `<option value="">プリセット</option>` + Object.keys(PRE).map(n => `<option>${esc(n)}</option>`).join("");
+  ps.innerHTML = `<option value="">設定の例から選ぶ</option>` + Object.keys(PRE).map(n => `<option>${esc(n)}</option>`).join("");
   ps.onchange = () => { if (!ps.value) return; st = Object.assign({}, PRE[ps.value]); ref = Object.assign({}, st); sync(true); draw(false) };
-  toggle("adv", pref.adv); toggle("hints", pref.hints); document.body.classList.toggle("hints", !!pref.hints);
-  $("adv").onclick = () => { pref.adv = !pref.adv; toggle("adv", pref.adv); savePref(); vis() };
-  $("hints").onclick = () => { pref.hints = !pref.hints; toggle("hints", pref.hints); savePref(); document.body.classList.toggle("hints", pref.hints) };
   const box = $("controls");
   G.forEach(g => {
     const d = document.createElement("details"); d.className = "grp"; d.open = GO.includes(g);
@@ -227,7 +217,7 @@ function build() {
   foldLabel();
 }
 function foldLabel() { $("fold").textContent = [...document.querySelectorAll(".grp")].some(d => d.open) ? "すべて閉じる" : "すべて開く" }
-function hint(x) { return x.hint ? `<div class="hint">${esc(x.hint)}</div>` : "" }
+const tip = x => x.hint ? ` title="${esc(x.hint)}"` : "";   // 説明はラベルにマウスを乗せると出る
 function selItem(k, l, opts, x) {
   const d = document.createElement("div"); d.className = "item";
   let html = "", grp = null;
@@ -236,7 +226,7 @@ function selItem(k, l, opts, x) {
     html += `<option value="${esc(v)}">${esc(t)}</option>`;
   });
   if (grp) html += "</optgroup>";
-  d.innerHTML = `<div class="lab"><label for="c_${k}">${esc(l)}</label><button class="rst" title="プリセットの値に戻す" aria-label="${esc(l)}を戻す">↺</button></div><select id="c_${k}">${html}</select>${hint(x)}`;
+  d.innerHTML = `<div class="lab"><label for="c_${k}"${tip(x)}>${esc(l)}</label><button class="rst" title="例の値に戻す" aria-label="${esc(l)}を戻す">↺</button></div><select id="c_${k}">${html}</select>`;
   const e = d.querySelector("select");
   e.onchange = () => { st[k] = e.value; if (k === "glass") { Object.assign(st, GUI[e.value]); sync() } changed() };
   d.querySelector(".rst").onclick = () => { st[k] = ref[k]; if (k === "glass") Object.assign(st, GUI[st[k]]); sync(); sched() };
@@ -245,8 +235,8 @@ function selItem(k, l, opts, x) {
 }
 function rangeItem(k, l, mn, mx, s, u, x) {
   const d = document.createElement("div"); d.className = "item";
-  d.innerHTML = `<div class="lab"><label for="c_${k}">${esc(l)}</label><span class="val"><input class="num" type="number" id="n_${k}" min="${mn}" max="${mx}" step="${s}" aria-label="${esc(l)}の値">${esc(u)}<button class="rst" title="プリセットの値に戻す" aria-label="${esc(l)}を戻す">↺</button></span></div>` +
-    `<input type="range" id="c_${k}" min="${mn}" max="${mx}" step="${s}">${hint(x)}`;
+  d.innerHTML = `<div class="lab"><label for="c_${k}"${tip(x)}>${esc(l)}</label><span class="val"><input class="num" type="number" id="n_${k}" min="${mn}" max="${mx}" step="${s}" aria-label="${esc(l)}の値">${esc(u)}<button class="rst" title="例の値に戻す" aria-label="${esc(l)}を戻す">↺</button></span></div>` +
+    `<input type="range" id="c_${k}" min="${mn}" max="${mx}" step="${s}">`;
   const e = d.querySelector("input[type=range]"), n = d.querySelector(".num");
   e.oninput = () => { st[k] = +e.value; n.value = e.value; changed() };
   n.onchange = () => { if (n.value === "") return; st[k] = +n.value; e.value = n.value; changed() };
@@ -261,9 +251,8 @@ function differs(k) {
   return typeof ref[k] === "number" ? Math.abs(+st[k] - ref[k]) > 1e-9 : String(st[k]) !== String(ref[k]);
 }
 function vis() {   // 出す/隠す・変更の印・グループの見出しの要約
-  const adv = !!pref.adv;
   for (const [k, it] of Object.entries(items)) {
-    let ok = !it.x.adv || adv;
+    let ok = true;
     for (const [kk, pre] of Object.entries(it.x.when || {})) if (!pre.some(p => String(st[kk]).startsWith(p))) ok = false;
     it.el.hidden = !ok; it.el.classList.toggle("chg", differs(k));
   }
