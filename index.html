@@ -5,74 +5,99 @@
 <title>ガラスブロック・スタジオ</title>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
 <style>
-:root{--bg:#f6f6f4;--fg:#1d1d1f;--mut:#6b6b70;--card:#fff;--line:#e0e0de;--acc:#c0632b;--soft:#f1ece7}
-@media (prefers-color-scheme:dark){:root{--bg:#161618;--fg:#ececee;--mut:#9a9aa0;--card:#202023;--line:#333338;--acc:#e08a52;--soft:#2a2522}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 "Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif}
-.wrap{display:grid;grid-template-columns:minmax(300px,370px) 1fr;gap:14px;padding:14px;max-width:1700px;margin:auto}
-@media (max-width:820px){.wrap{grid-template-columns:1fr}}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;max-height:calc(100vh - 28px);overflow:auto}
-@media (max-width:820px){.panel{max-height:none}}
-.phead{position:sticky;top:0;z-index:2;background:var(--card);padding:12px 14px 10px;border-bottom:1px solid var(--line)}
-h1{font-size:17px;margin:0 0 8px}
-select{width:100%;padding:5px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px}
-.opts{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;color:var(--mut);align-items:center}
-.opts label{display:flex;gap:4px;align-items:center;cursor:pointer}
-.linkbtn{border:0;background:none;color:var(--acc);font:inherit;font-size:12.5px;cursor:pointer;padding:0;margin-left:auto}
-.grp{border-bottom:1px solid var(--line)}
-.grp>summary{list-style:none;cursor:pointer;padding:9px 14px;display:flex;gap:10px;align-items:baseline;user-select:none}
+/* トンマナ:白地・細い濃いグレーの文字・大きな余白・枠や色はほぼ使わない(文字リンクと小さな点) */
+:root{--fg:#333;--mut:#9a9a9a;--faint:#c8c8c8;--line:#e6e6e6;--bg:#fff;--acc:#ff8a3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:300 14px/1.7 "Helvetica Neue",Arial,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+a{color:inherit}
+/* 上:文字だけのナビ(左)と名前(右)、細い線 */
+header{display:flex;align-items:center;gap:32px;height:64px;padding:0 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header nav{display:flex;gap:30px}
+header nav button{border:0;background:none;padding:0;font-size:15px;cursor:pointer;color:var(--mut)}
+header nav button.on{color:var(--fg)}
+header nav button:hover{color:var(--fg)}
+.brand{margin-left:auto;font-size:19px;font-weight:300;letter-spacing:.01em;white-space:nowrap}
+.wrap{display:grid;grid-template-columns:300px 1fr;height:calc(100vh - 64px)}
+@media (max-width:820px){.wrap{grid-template-columns:1fr;height:auto}header{gap:18px;padding:0 16px}header nav{gap:18px}.brand{font-size:15px}}
+/* 左:つまみ */
+.panel{overflow:auto;padding:22px 0 10px;display:flex;flex-direction:column}
+.phead{padding:0 24px 14px}
+select{width:100%;padding:4px 18px 4px 0;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:13px;appearance:none;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
+  background-position:calc(100% - 8px) 55%,calc(100% - 4px) 55%;background-size:4px 4px;background-repeat:no-repeat}
+select:focus{outline:none;border-bottom-color:var(--fg)}
+.opts{display:flex;gap:16px;margin-top:12px;align-items:center;font-size:12.5px}
+.chip,.ghost{border:0;background:none;padding:0;cursor:pointer;color:var(--faint)}
+.chip[aria-pressed=true]{color:var(--fg)}
+.chip:hover,.ghost:hover{color:var(--fg)}
+.ghost{margin-left:auto;color:var(--mut)}
+#controls{flex:1}
+.grp>summary{list-style:none;cursor:pointer;padding:9px 24px;display:flex;gap:12px;align-items:baseline;user-select:none}
 .grp>summary::-webkit-details-marker{display:none}
-.grp>summary::before{content:"▸";color:var(--mut);font-size:11px;transition:transform .15s}
-.grp[open]>summary::before{transform:rotate(90deg)}
-.gname{font-weight:600;font-size:13.5px;color:var(--acc);white-space:nowrap}
-.gsum{color:var(--mut);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.gname{font-size:15px;white-space:nowrap}
+.grp:not([open]) .gname::after{content:" →";color:var(--faint)}
+.gsum{color:var(--mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0;text-align:right}
 .grp[open] .gsum{visibility:hidden}
-.gbody{padding:0 14px 10px}
-.item{padding:5px 0 5px 8px;margin-left:-8px;border-left:3px solid transparent}
-.item.chg{border-left-color:var(--acc)}
+.gbody{padding:0 24px 14px}
+.item{padding:4px 0}
 .lab{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px}
-.lab label{flex:1}
-.val{display:flex;align-items:center;gap:3px;white-space:nowrap;color:var(--mut);font-size:12px}
-.num{width:66px;font:inherit;font-size:12px;text-align:right;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:1px 3px}
-.rst{visibility:hidden;border:0;background:none;color:var(--acc);cursor:pointer;font-size:13px;padding:0 2px}
+.lab label{flex:1;position:relative}
+.item.chg .lab label::before{content:"";position:absolute;left:-11px;top:.7em;width:4px;height:4px;border-radius:50%;background:var(--fg)}
+.val{display:flex;align-items:center;gap:2px;white-space:nowrap;color:var(--mut);font-size:12px}
+.num{width:56px;font-size:12.5px;text-align:right;background:none;border:0;border-bottom:1px solid transparent;padding:0 2px;color:var(--fg);-moz-appearance:textfield;font-variant-numeric:tabular-nums}
+.num::-webkit-inner-spin-button{display:none}
+.num:hover,.num:focus{border-bottom-color:var(--line);outline:none}
+.rst{visibility:hidden;border:0;background:none;color:var(--faint);cursor:pointer;font-size:12px;padding:0 0 0 4px}
+.rst:hover{color:var(--fg)}
 .item.chg .rst{visibility:visible}
-input[type=range]{width:100%;margin:2px 0 0;accent-color:var(--acc)}
-.item select{margin-top:3px}
-.hint{display:none;color:var(--mut);font-size:11.5px;line-height:1.45;margin-top:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:14px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--faint)}
+input[type=range]::-moz-range-track{height:1px;background:var(--faint)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;border-radius:50%;background:var(--fg);margin-top:-4px;border:0}
+input[type=range]::-moz-range-thumb{width:9px;height:9px;border-radius:50%;background:var(--fg);border:0}
+input[type=range]:focus-visible{outline:1px dotted var(--mut);outline-offset:2px}
+.item select{margin-top:2px}
+.hint{display:none;color:var(--mut);font-size:11.5px;line-height:1.5;margin-top:1px}
 body.hints .hint{display:block}
-.btn{border:1px solid var(--line);background:var(--bg);color:var(--fg);padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit;font-size:12.5px;text-decoration:none}
-.btn.primary{background:var(--acc);border-color:var(--acc);color:#fff}.btn:disabled{opacity:.5;cursor:default}
-.view{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
-.tabs{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:10px}
-.tabs button{border:0;background:var(--bg);color:var(--fg);padding:6px 16px;font:inherit;font-size:13px;cursor:pointer}
-.tabs button+button{border-left:1px solid var(--line)}
-.tabs button.on{background:var(--acc);color:#fff}
-.panes{display:grid;gap:12px}
+#ver{color:var(--faint);font-size:11px;padding:16px 24px 6px}
+/* 右:作品のように中央に置き、下にキャプション */
+.view{display:flex;flex-direction:column;min-width:0;min-height:0;padding:24px 32px 18px}
+.panes{flex:1;display:grid;gap:28px;min-height:0}
 .panes[data-m=img] #p3d,.panes[data-m="3d"] #pimg{display:none}
 .panes[data-m=both]{grid-template-columns:1fr 1fr}
 @media (max-width:1100px){.panes[data-m=both]{grid-template-columns:1fr}}
-.pane{min-width:0;text-align:center}
-#img{width:100%;max-width:760px;max-height:calc(100vh - 230px);object-fit:contain;border-radius:6px}
-.panes[data-m=both] #img{max-height:calc(100vh - 250px)}
-.status{color:var(--mut);font-size:12.5px;margin:6px 0;min-height:1.5em}.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.note{color:var(--mut);font-size:12px}
-.hist{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px}.hist img{width:110px;cursor:pointer;border-radius:4px;border:1px solid var(--line)}
-.v3wrap{position:relative}
-#v3{position:relative;height:calc(100vh - 230px);min-height:360px;border-radius:8px;overflow:hidden;background:#111}
+.pane{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center}
+#pimg{justify-content:center}
+.stage{min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
+#img{width:min(100%,760px);max-height:calc(100vh - 250px);object-fit:contain}
+.cap{margin-top:14px;text-align:center;font-size:15px;min-height:1.7em}
+.cap .status{color:var(--mut);font-size:12.5px}
+.dots{display:flex;gap:7px;justify-content:center;margin-top:10px;min-height:9px}
+.dots button{width:9px;height:9px;border-radius:50%;border:1px solid var(--mut);background:none;padding:0;cursor:pointer}
+.dots button.on{background:var(--fg);border-color:var(--fg)}
+.acts{display:flex;gap:28px;justify-content:center;margin-top:16px;font-size:15px}
+.acts .btn{border:0;background:none;padding:0;cursor:pointer;text-decoration:none;color:var(--fg)}
+.acts .btn::after{content:" →";color:var(--mut)}
+.acts .btn:hover{opacity:.6}
+#v3{position:relative;width:100%;flex:1;min-height:360px;overflow:hidden;background:#ececec}
+@media (max-width:820px){#v3{flex:none;height:70vh}}
 .v3css{position:absolute;top:0;left:0;pointer-events:none}
-.v3lab{font-size:11.5px;color:#fff;background:rgba(20,20,24,.62);padding:1px 6px;border-radius:4px;white-space:nowrap;transform:translateY(-12px)}
-.v3lab.cam{background:rgba(200,90,20,.85)}.v3lab.lamp{background:rgba(150,110,0,.85)}.v3lab.int{background:rgba(70,45,30,.8)}
-.v3lab.dim{background:rgba(0,0,0,.45);transform:none}.v3lab.env{background:rgba(40,60,90,.7)}
-.v3btn{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap;z-index:1}
-.v3btn button{border:1px solid rgba(255,255,255,.25);background:rgba(20,20,24,.7);color:#fff;padding:4px 10px;border-radius:6px;font:inherit;font-size:12px;cursor:pointer}
-.v3btn button.on{background:var(--acc);border-color:var(--acc)}
-#v3msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:13px;padding:20px}
-#v3info{text-align:left;margin-top:8px;line-height:1.65}
-.v3leg{color:var(--mut);font-size:11.5px}
-#login{max-width:380px;margin:12vh auto;padding:24px;background:var(--card);border:1px solid var(--line);border-radius:12px}
-#login input[type=password]{width:100%;font-size:16px;padding:10px;margin:12px 0 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
-#login .btn{width:100%;padding:10px;font-size:15px;margin-top:8px}#login .err{color:#d33;font-size:13px;min-height:1.4em}
-#loading{max-width:460px;margin:14vh auto;text-align:center}
-.spin{width:36px;height:36px;margin:0 auto 14px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite}
+.v3lab{font-size:11.5px;color:var(--fg);background:rgba(255,255,255,.85);padding:0 6px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:300}
+.v3btn{display:flex;gap:22px;justify-content:center;margin-top:14px;font-size:15px}
+.v3btn button{border:0;background:none;padding:0;cursor:pointer;color:var(--mut)}
+.v3btn button.on,.v3btn button:hover{color:var(--fg)}
+#v3msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:13px;padding:20px}
+/* ログイン・読み込み */
+#login{max-width:340px;margin:18vh auto;padding:0 20px}
+#login h1{font-size:19px;font-weight:300;margin:0 0 6px}
+#login input[type=password]{width:100%;font-size:15px;padding:8px 0;margin:16px 0 10px;border:0;border-bottom:1px solid var(--line);background:none;outline:none}
+#login .go{border:0;background:none;padding:0;font-size:15px;cursor:pointer;margin-top:12px}
+#login .go::after{content:" →";color:var(--mut)}
+#login .err{color:#c33;font-size:12px;min-height:1.4em;margin-top:6px}
+.note{color:var(--mut);font-size:12.5px}
+#loading{max-width:420px;margin:22vh auto;text-align:center;color:var(--mut);font-size:13px}
+.spin{width:22px;height:22px;margin:0 auto 16px;border:1px solid var(--line);border-top-color:var(--fg);border-radius:50%;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spin{animation:none}}
 [hidden]{display:none!important}
 </style></head><body>
@@ -81,43 +106,46 @@ body.hints .hint{display:block}
   <h1>ガラスブロック・スタジオ</h1>
   <div class="note">受け取ったパスワードを入れてください。</div>
   <input type="password" id="pw" autocomplete="current-password" aria-label="パスワード" autofocus>
-  <label style="justify-content:flex-start"><input type="checkbox" id="remember" checked> このブラウザで覚える</label>
-  <button class="btn primary" id="go">開く</button>
+  <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="remember" checked> このブラウザで覚える</label>
+  <button class="go" id="go">開く</button>
   <div class="err" id="err"></div>
 </form>
 
 <div id="loading"><div class="spin"></div><div id="lmsg">準備中…</div>
-  <div class="note" style="margin-top:10px">計算はこのパソコンの中で行います。初回だけ準備に 30 秒〜1 分ほどかかります。</div></div>
+  <div style="margin-top:6px">初回だけ準備に 30 秒〜1 分ほどかかります。</div></div>
 
-<div class="wrap" id="app" hidden>
+<div id="app" hidden>
+<header>
+  <nav id="tabs"><button data-m="img">画像</button><button data-m="3d">3D</button><button data-m="both">並べる</button></nav>
+  <div class="brand">ガラスブロック・スタジオ</div>
+</header>
+<div class="wrap">
 <div class="panel">
-  <div class="phead"><h1>ガラスブロック・スタジオ</h1>
+  <div class="phead">
     <select id="preset" aria-label="プリセット"></select>
     <div class="opts">
-      <label><input type="checkbox" id="adv"> 詳しい設定も出す</label>
-      <label><input type="checkbox" id="hints"> 説明を出す</label>
-      <button class="linkbtn" id="fold">すべて閉じる</button>
+      <button class="chip" id="adv" aria-pressed="false">詳細</button>
+      <button class="chip" id="hints" aria-pressed="false">説明</button>
+      <button class="ghost" id="fold">すべて閉じる</button>
     </div>
   </div>
   <div id="controls"></div>
-  <div class="note" style="padding:10px 14px">左端がオレンジの項目は、読み込んだプリセットから変えたもの(↺ で戻す)。今の設定で効かない項目は隠しています(例:夜には建物の設定は出ない)。</div>
+  <div id="ver"></div>
 </div>
 <div class="view">
-  <div class="tabs" role="tablist" id="tabs"><button data-m="img">画像</button><button data-m="3d">3D 配置</button><button data-m="both">並べる</button></div>
   <div class="panes" id="panes" data-m="img">
     <div class="pane" id="pimg">
-      <div class="row"><button class="btn primary" id="hq">高画質で描く</button><a class="btn" id="dl" download="glassblock.png">画像を保存</a><button class="btn" id="keep">比較用に残す</button></div>
-      <div class="status" id="st">準備中…</div><img id="img" alt="レンダリング結果">
-      <div class="hist" id="hist"></div>
-      <div class="note">操作すると下書き(粗い)で描き直し、「高画質で描く」で精細に描く(30 秒〜数分)。<br>「照合済み」のプリセットは、正面の写真と見た目の統計が合格ラインに入った条件。それ以外は同じガラスで条件を変えた予測。</div>
+      <div class="stage"><img id="img" alt="レンダリング結果"></div>
+      <div class="cap"><span class="status" id="st">準備中…</span></div>
+      <div class="dots" id="hist" aria-label="残した画像"></div>
+      <div class="acts"><button class="btn" id="hq">高画質で描く</button><a class="btn" id="dl" download="glassblock.png">保存</a><button class="btn" id="keep" title="下の点に残して見比べる">残す</button></div>
     </div>
     <div class="pane" id="p3d">
-      <div class="v3wrap"><div id="v3"><div id="v3msg">3D を準備中…</div></div>
-        <div class="v3btn" id="v3btn"><button data-v="oblique">全体(斜め)</button><button data-v="side">横から</button><button data-v="top">上から</button><button data-v="camera">カメラから</button></div></div>
-      <div class="note" id="v3info"></div>
+      <div id="v3"><div id="v3msg">3D を準備中…</div></div>
+      <div class="v3btn" id="v3btn"><button data-v="oblique">全体</button><button data-v="side">横</button><button data-v="top">上</button><button data-v="camera">カメラ</button></div>
     </div>
   </div>
-  <div class="note" id="ver" style="margin-top:8px"></div>
+</div>
 </div>
 </div>
 
@@ -125,7 +153,7 @@ body.hints .hint{display:block}
 {
 const $ = id => document.getElementById(id);
 const LS = "gbstudio_pw", PREF = "gbstudio_ui";
-let key, w, G, C, CH, PRE, GUI, GEO, st, ref, manifest = null, version = "";
+let key, w, G, C, CH, PRE, GUI, GEO, st, ref, version = "";
 let timer = null, busy = false, pending = null, seq = 0, tick = null, server = false;
 let v3 = null, v3loading = false;
 const items = {};
@@ -155,14 +183,16 @@ async function login(pw, remember) {
   finally { $("go").disabled = false; $("go").textContent = "開く"; }
 }
 
+const sceneWait = {};
 function start() {
   $("login").hidden = true; $("loading").hidden = false;
   w = new Worker("worker.js", { type: "module" });
   w.onmessage = e => {
     const m = e.data;
     if (m.type === "progress") { $("lmsg").textContent = m.text; if (!$("app").hidden) $("st").textContent = m.text + elapsed(); }
-    else if (m.type === "ready") { manifest = m.manifest; ready(m.ui); }
+    else if (m.type === "ready") ready(m.ui);
     else if (m.type === "done") done(m);
+    else if (m.type === "scene") { sceneWait[m.id]?.(m.data); delete sceneWait[m.id] }
     else if (m.type === "error") fail(m.text);
   };
   w.onerror = e => fail(e.message || "読み込みに失敗しました");
@@ -180,19 +210,20 @@ function ready(ui) {
   setMode(pref.mode || "img");
 }
 
-// ---- 左のつまみ:グループごとに開閉。今の設定で効かない項目と「詳しい設定」は隠す ----
+// ---- 左のつまみ:グループごとに開閉。今の設定で効かない項目と「詳細」は隠す ----
+function toggle(id, on) { $(id).setAttribute("aria-pressed", on ? "true" : "false") }
 function build() {
   const ps = $("preset");
-  ps.innerHTML = `<option value="">プリセットを読み込む…</option>` + Object.keys(PRE).map(n => `<option>${esc(n)}</option>`).join("");
+  ps.innerHTML = `<option value="">プリセット</option>` + Object.keys(PRE).map(n => `<option>${esc(n)}</option>`).join("");
   ps.onchange = () => { if (!ps.value) return; st = Object.assign({}, PRE[ps.value]); ref = Object.assign({}, st); sync(true); draw(false) };
-  $("adv").checked = !!pref.adv; $("hints").checked = !!pref.hints; document.body.classList.toggle("hints", !!pref.hints);
-  $("adv").onchange = () => { pref.adv = $("adv").checked; savePref(); vis() };
-  $("hints").onchange = () => { pref.hints = $("hints").checked; savePref(); document.body.classList.toggle("hints", pref.hints) };
-  const open = pref.open || { [G[0]]: true, [G[1]]: true, [G[2]]: true };
+  toggle("adv", pref.adv); toggle("hints", pref.hints); document.body.classList.toggle("hints", !!pref.hints);
+  $("adv").onclick = () => { pref.adv = !pref.adv; toggle("adv", pref.adv); savePref(); vis() };
+  $("hints").onclick = () => { pref.hints = !pref.hints; toggle("hints", pref.hints); savePref(); document.body.classList.toggle("hints", pref.hints) };
+  const open = pref.open || { [G[0]]: true };
   const box = $("controls");
   G.forEach(g => {
     const d = document.createElement("details"); d.className = "grp"; d.open = !!open[g];
-    d.innerHTML = `<summary><span class="gname">${esc(g)}</span><span class="gsum"></span></summary><div class="gbody"></div>`;
+    d.innerHTML = `<summary><span class="gname">${esc(g.split("(")[0])}</span><span class="gsum"></span></summary><div class="gbody"></div>`;
     d.ontoggle = () => { open[g] = d.open; pref.open = open; savePref(); foldLabel() };
     const body = d.querySelector(".gbody");
     const sels = CH.filter(c => c[3] === g), add = c => body.appendChild(selItem(c[0], c[1], c[2], c[4] || {}));
@@ -239,7 +270,7 @@ function differs(k) {
   return typeof ref[k] === "number" ? Math.abs(+st[k] - ref[k]) > 1e-9 : String(st[k]) !== String(ref[k]);
 }
 function vis() {   // 出す/隠す・変更の印・グループの見出しの要約
-  const adv = $("adv").checked;
+  const adv = !!pref.adv;
   for (const [k, it] of Object.entries(items)) {
     let ok = !it.x.adv || adv;
     for (const [kk, pre] of Object.entries(it.x.when || {})) if (!pre.some(p => String(st[kk]).startsWith(p))) ok = false;
@@ -250,11 +281,10 @@ function vis() {   // 出す/隠す・変更の印・グループの見出しの
     d.querySelectorAll(".item").forEach(e => {
       if (e.hidden) return;
       const k = Object.keys(items).find(q => items[q].el === e), it = items[k];
-      if (it.sel) parts.push(String(label(k, st[k])).split("(")[0]);
-      else if (it.x.s) parts.push(`${it.x.s} ${fmt(st[k])}${it.u === "°" ? "°" : it.u ? " " + it.u : ""}`);
+      if (it.sel && !it.x.after) parts.push(String(label(k, st[k])).split("(")[0]);
+      else if (it.x.s) parts.push(`${fmt(st[k])}${it.u === "°" ? "°" : it.u ? " " + it.u : ""}`);
     });
-    const nc = [...d.querySelectorAll(".item.chg")].filter(e => !e.hidden).length;
-    d.querySelector(".gsum").textContent = parts.join(" · ") + (nc ? `  (変更 ${nc})` : "");
+    d.querySelector(".gsum").textContent = parts.join(" · ");
   });
 }
 function sync(refit) {   // refit:3D の視点も合わせ直す(プリセットなど、大きく変わるとき)
@@ -262,12 +292,12 @@ function sync(refit) {   // refit:3D の視点も合わせ直す(プリセット
   CH.forEach(([k]) => $("c_" + k).value = st[k]);
   const pn = Object.keys(PRE).find(n => Object.keys(ref).every(k => String(PRE[n][k]) === String(ref[k])));
   $("preset").value = pn || "";
-  vis(); if (v3) v3.update(st, { refit });
+  vis(); if (v3) { v3.update(st, { refit }); sceneSched() }
 }
-function changed() { vis(); if (v3) v3.update(st); sched() }
+function changed() { vis(); if (v3) { v3.update(st); sceneSched() } sched() }
 function sched() { clearTimeout(timer); timer = setTimeout(() => draw(false), 350) }
 
-// ---- 右側:画像/3D 配置/並べる ----
+// ---- 右側:画像/3D/並べる ----
 function setMode(m) {
   pref.mode = m; savePref(); $("panes").dataset.m = m;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.m === m));
@@ -275,30 +305,50 @@ function setMode(m) {
   if (v3) requestAnimationFrame(() => v3.resize());
 }
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setMode(b.dataset.m));
-async function photoURL(path) {   // 3D 配置に貼る背景の写真
-  if (server) return "asset?p=" + encodeURIComponent(path);
-  const id = manifest && manifest[path]; if (!id) return null;
-  let b = await (await fetch("a/" + id + ".bin")).arrayBuffer();
-  if (key) { const u = new Uint8Array(b); b = await crypto.subtle.decrypt({ name: "AES-GCM", iv: u.slice(0, 12) }, key, u.slice(12)); }
-  return URL.createObjectURL(new Blob([b], { type: "image/jpeg" }));
-}
 async function ensure3d() {
   if (v3 || v3loading) return; v3loading = true;
   try {
     const mod = await import("./view3d.js?v=" + encodeURIComponent(version));
-    v3 = mod.createView($("v3"), GEO, { photoURL, label, info: $("v3info") });
+    v3 = mod.createView($("v3"), GEO);
     $("v3msg").hidden = true; v3.update(st);
     const vb = pref.view || "oblique"; v3.view(vb); markView(vb);
+    sceneReq();
   } catch (e) {
-    $("v3msg").textContent = "3D 表示を読み込めませんでした(インターネットへの接続が必要です)。" + (e && e.message || "");
+    $("v3msg").textContent = "3D を読み込めませんでした(インターネットへの接続が必要です)";
   } finally { v3loading = false }
 }
 function markView(v) { document.querySelectorAll("#v3btn button").forEach(b => b.classList.toggle("on", b.dataset.v === v)) }
 document.querySelectorAll("#v3btn button").forEach(b => b.onclick = () => { if (!v3) return; pref.view = b.dataset.v; savePref(); v3.view(b.dataset.v); markView(b.dataset.v) });
 
+// 3D に貼る本物の画像(店内・街側の景色)。関係する値が変わったときだけ、描画と同じ Python に作ってもらう
+const sceneSig = { int: "", env: "" };
+let sceneTimer = null, sceneBusy = false, sceneAgain = false;
+function sigs() {
+  return {
+    int: JSON.stringify([st.interior, st.lit, st.apple_r, st.photo_w, st.int_gain]),
+    env: JSON.stringify([st.env, st.bld_el, st.bld_soft, st.win_c].concat(st.env === "night" ? [st.lamp_I, st.glint_u, st.glint_v, st.yaw, st.pitch, st.dist] : [])),
+  };
+}
+function sceneSched() { clearTimeout(sceneTimer); sceneTimer = setTimeout(sceneReq, 300) }
+async function sceneReq() {
+  if (!v3) return;
+  if (sceneBusy) { sceneAgain = true; return }
+  const s = sigs(), parts = ["int", "env"].filter(k => s[k] !== sceneSig[k]);
+  if (!parts.length) return;
+  sceneBusy = true;
+  const q = Object.assign({}, st);
+  try {
+    let data = null;
+    if (server) { const r = await fetch("scene?" + new URLSearchParams(Object.assign({}, q, { parts: parts.join(",") }))); if (r.ok) data = await r.json() }
+    else data = await new Promise(res => { const id = ++seq; sceneWait[id] = res; w.postMessage({ type: "scene", id, q, parts: parts.join(",") }) });
+    if (data) { parts.forEach(k => sceneSig[k] = s[k]); await v3.setTextures(data) }
+  } catch {}
+  finally { sceneBusy = false; if (sceneAgain) { sceneAgain = false; sceneReq() } }
+}
+
 // ---- 描画は 1 枚ずつ。描いている間に操作されたら、最後の操作だけを次に描く ----
 let t0 = 0, cur = null;
-const elapsed = () => busy ? `(${Math.round((performance.now() - t0) / 1000)} 秒)` : "";
+const elapsed = () => busy ? ` ${Math.round((performance.now() - t0) / 1000)} 秒` : "";
 function draw(hq) {
   const job = { q: Object.assign({}, st), res: hq ? 720 : 300, ss: hq ? 2 : 1, hq };
   if (busy) { pending = job; return }
@@ -306,9 +356,9 @@ function draw(hq) {
 }
 function send(job) {
   busy = true; cur = job; t0 = performance.now(); job.id = ++seq;
-  const lbl = job.hq ? "高画質で描画中…" : "下書きを描画中…";
+  const lbl = job.hq ? "高画質で描画中…" : "描画中…";
   $("st").textContent = lbl;
-  clearInterval(tick); tick = setInterval(() => { $("st").textContent = lbl + elapsed() + (pending ? " ・ 終わったら最新の設定で描き直します" : "") }, 1000);
+  clearInterval(tick); tick = setInterval(() => { $("st").textContent = lbl + elapsed() }, 1000);
   if (!server) { w.postMessage({ type: "render", id: job.id, q: job.q, res: job.res, ss: job.ss, hq: job.hq }); return }
   // 手元版:このパソコンの Python(scripts/studio.py)に描いてもらう
   fetch("render?" + new URLSearchParams(Object.assign({}, job.q, { res: job.res, ss: job.ss }))).then(async r => {
@@ -320,16 +370,23 @@ function done(m) {
   busy = false; clearInterval(tick);
   const url = URL.createObjectURL(new Blob([m.png], { type: "image/png" }));
   $("img").src = url; $("dl").href = url; $("img").dataset.st = JSON.stringify(cur.q);
-  $("st").textContent = (cur.hq ? "高画質" : "下書き") + " ・ 描画 " + m.dt.toFixed(1) + " 秒";
+  $("st").textContent = (cur.hq ? "高画質 " : "下書き ") + m.dt.toFixed(1) + " 秒";
+  document.querySelectorAll("#hist button").forEach(b => b.classList.remove("on"));
   next();
 }
 function next() { if (pending) { const j = pending; pending = null; send(j) } }
 
 $("hq").onclick = () => draw(true);
-$("keep").onclick = () => {
+$("keep").onclick = () => {             // 残した画像は下の点で切り替える(点を押すと、その画像と設定に戻る)
   if (!$("img").src) return;
-  const i = document.createElement("img"); i.src = $("img").src; const s = JSON.parse($("img").dataset.st);
-  i.title = "クリックでこの設定に戻す"; i.onclick = () => { st = Object.assign({}, s); sync(true); draw(false) }; $("hist").prepend(i)
+  const src = $("img").src, s = JSON.parse($("img").dataset.st), cap = $("st").textContent;
+  const d = document.createElement("button"); d.title = "残した画像 " + ($("hist").children.length + 1);
+  d.onclick = () => {
+    st = Object.assign({}, s); sync(true);
+    $("img").src = src; $("dl").href = src; $("img").dataset.st = JSON.stringify(s); $("st").textContent = cap + "(残した画像)";
+    document.querySelectorAll("#hist button").forEach(b => b.classList.toggle("on", b === d));
+  };
+  $("hist").appendChild(d); document.querySelectorAll("#hist button").forEach(b => b.classList.toggle("on", b === d));
 };
 $("login").onsubmit = e => { e.preventDefault(); login($("pw").value, $("remember").checked) };
 
@@ -337,7 +394,7 @@ $("login").onsubmit = e => { e.preventDefault(); login($("pw").value, $("remembe
 // パスワードつきで作った公開版のときだけ入力欄を出す
 fetch("meta.json", { cache: "no-cache" }).then(r => r.json()).then(async meta => {
   version = meta.version || "";
-  $("ver").textContent = "版 " + (version || "?") + (meta.engine === "server" ? " ・ 手元版(このパソコンの Python で計算)" : " ・ 公開版(ブラウザの中で計算)");
+  $("ver").textContent = (meta.engine === "server" ? "手元版" : "公開版") + " · " + (version || "?");
   if (meta.engine === "server") { server = true; ready(await (await fetch("ui.json", { cache: "no-cache" })).json()); return }
   if (!meta.salt) { key = null; start(); return }
   $("loading").hidden = true; $("login").hidden = false;

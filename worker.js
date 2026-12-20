@@ -4,7 +4,7 @@
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 
-let py, key, manifest, renderFn;
+let py, key, manifest, renderFn, sceneFn;
 const say = (m) => postMessage({ type: "progress", text: m });
 
 async function fetchBytes(url) {
@@ -38,14 +38,17 @@ def render(qs, res, ss):   # 手元のサーバーと同じ入口(studio.render_
     with open("/tmp/out.png", "wb") as f:
         f.write(png)
     return dt
+
+def scene(qs, parts):      # 3D 配置に貼る画像(手元のサーバーの /scene と同じ studio.scene_textures)
+    return json.dumps(studio.scene_textures(json.loads(qs), parts.split(",")))
 `);
-  renderFn = py.globals.get("render");
-  postMessage({ type: "ready", ui: JSON.parse(py.globals.get("ui")()), manifest });   // manifest:3D 配置に写真を貼るため
+  renderFn = py.globals.get("render"); sceneFn = py.globals.get("scene");
+  postMessage({ type: "ready", ui: JSON.parse(py.globals.get("ui")()) });
 }
 
-async function render(m) {
-  const it = m.q.interior || "";
-  if (it.startsWith("photo:")) {                     // 背景の写真は選ばれたときに初めて読み込む
+async function ensurePhoto(q) {                       // 背景の写真は選ばれたときに初めて読み込む
+  const it = q.interior || "";
+  if (it.startsWith("photo:")) {
     const p = it.slice(6), dst = "/app/" + p;
     if (!manifest[p]) throw new Error("この写真は入っていません: " + p);
     if (!py.FS.analyzePath(dst).exists) {
@@ -55,6 +58,10 @@ async function render(m) {
       py.FS.writeFile(dst, b);
     }
   }
+}
+
+async function render(m) {
+  await ensurePhoto(m.q);
   say(m.hq ? "高画質で描画中…" : "下書きを描画中…");
   const dt = renderFn(JSON.stringify(m.q), m.res, m.ss);
   const png = py.FS.readFile("/tmp/out.png");
@@ -66,7 +73,9 @@ onmessage = async (e) => {
   try {
     if (m.type === "init") { key = m.key; await init(); }
     else if (m.type === "render") await render(m);
+    else if (m.type === "scene") { await ensurePhoto(m.q); postMessage({ type: "scene", id: m.id, data: JSON.parse(sceneFn(JSON.stringify(m.q), m.parts)) }); }
   } catch (err) {
+    if (m.type === "scene") return postMessage({ type: "scene", id: m.id, data: null });   // 3D の画像が作れなくても描画は止めない
     postMessage({ type: "error", id: m.id, text: String(err && err.message || err).split("\n").slice(-3).join("\n") });
   }
 };
