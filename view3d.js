@@ -25,7 +25,7 @@ export function layout(st, geo, rect) {
   const f = norm(sub(T, C)), r = norm(cross([0, 1, 0], f)), u = cross(f, r);
   const it = String(st.interior);
   let aspect = 1;                                                                 // 画像の横/縦(studio.aspect_of と同じ決め方)
-  if (st.aspect === "auto") aspect = it.startsWith("photo:") && rect ? rect.w / rect.h : 1;
+  if (st.aspect === "auto") aspect = (it.startsWith("photo:") || it.startsWith("upload:")) && rect ? rect.w / rect.h : 1;   // upload: = 見る人が読み込んだ写真
   else { const [w, h] = (st.aspect + ":1").split(":"); aspect = +w / +h; }
   const hw = frame / 2 / dist, hh = hw / aspect;
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => {        // 画像の四隅の光線が壁の前面に当たる点

@@ -32,6 +32,12 @@ select:focus{outline:none;border-bottom-color:var(--fg)}
 .ghost{border:0;background:none;padding:0;cursor:pointer}
 .ghost:hover{color:var(--fg)}
 .ghost{margin-left:auto;color:var(--mut)}
+.uplinks{display:flex;gap:16px;margin-top:6px;font-size:12.5px}
+.uplinks button{border:0;background:none;padding:0;cursor:pointer;color:var(--fg)}
+.uplinks button::after{content:" →";color:var(--faint)}
+.uplinks button:hover{opacity:.55}
+.uplinks .del{color:var(--mut)}
+body.drop .view{outline:1px dashed var(--mut);outline-offset:-10px}
 #controls{flex:1}
 .grp>summary{list-style:none;cursor:pointer;padding:9px 24px;display:flex;gap:12px;align-items:baseline;user-select:none}
 .grp>summary::-webkit-details-marker{display:none}
@@ -143,7 +149,7 @@ input[type=range]:focus-visible{outline:1px dotted var(--mut);outline-offset:2px
 {
 const $ = id => document.getElementById(id);
 const LS = "gbstudio_pw";
-let key, w, G, GO, C, CH, PRE, GUI, GEO, st, ref, version = "";
+let key, w, G, GO, C, CH, PRE, GUI, GEO, DEF, st, ref, version = "";
 let timer = null, busy = false, pending = null, seq = 0, tick = null, server = false;
 let v3 = null, v3loading = false;
 const items = {};
@@ -161,6 +167,7 @@ async function check(k) {
   try { await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, k, b.slice(12)); return true; } catch { return false; }
 }
 async function login(pw, remember) {
+  if (started || $("go").disabled) return;
   $("err").textContent = ""; $("go").disabled = true; $("go").textContent = "確認中…";
   try {
     const k = await derive(pw);
@@ -172,7 +179,9 @@ async function login(pw, remember) {
 }
 
 const sceneWait = {};
-function start() {
+let started = false;
+function start() {                  // 1 回だけ(自動ログイン中に「開く」を押しても二重に準備しない)
+  if (started) return; started = true;
   $("login").hidden = true; $("loading").hidden = false;
   w = new Worker("worker.js", { type: "module" });
   w.onmessage = e => {
@@ -181,6 +190,7 @@ function start() {
     else if (m.type === "ready") ready(m.ui);
     else if (m.type === "done") done(m);
     else if (m.type === "scene") { sceneWait[m.id]?.(m.data); delete sceneWait[m.id] }
+    else if (m.type === "uploaded") { sceneWait[m.id]?.(m); delete sceneWait[m.id] }
     else if (m.type === "error") fail(m.text);
   };
   w.onerror = e => fail(e.message || "読み込みに失敗しました");
@@ -192,9 +202,10 @@ function fail(t) {
 }
 
 function ready(ui) {
-  ({ G, GO, C, CH, PRE, GUI, GEO } = ui); st = Object.assign({}, ui.BASE); ref = Object.assign({}, st);
+  ({ G, GO, C, CH, PRE, GUI, GEO } = ui); DEF = ui.BASE; st = Object.assign({}, ui.BASE); ref = Object.assign({}, st);
   $("loading").hidden = true; $("app").hidden = false;
-  build(); sync(); draw(false);
+  build(); sync();
+  initPhotos().finally(() => { sync(); draw(false) });   // 読み込んだ写真を計算する側に渡してから最初の絵を描く
   ensure3d();
 }
 
@@ -228,7 +239,8 @@ function selItem(k, l, opts, x) {
     html += `<option value="${esc(v)}">${esc(t)}</option>`;
   });
   if (grp) html += "</optgroup>";
-  d.innerHTML = `<div class="lab"><label for="c_${k}"${tip(x)}>${esc(l)}</label><button class="rst" title="例の値に戻す" aria-label="${esc(l)}を戻す">↺</button></div><select id="c_${k}">${html}</select>`;
+  d.innerHTML = `<div class="lab"><label for="c_${k}"${tip(x)}>${esc(l)}</label><button class="rst" title="例の値に戻す" aria-label="${esc(l)}を戻す">↺</button></div><select id="c_${k}">${html}</select>` +
+    (x.upload ? `<div class="uplinks"><button id="up_add">写真を読み込む</button><button class="del" id="up_del" hidden>この写真を消す</button><input type="file" id="up_file" accept="image/*" hidden></div>` : "");
   const e = d.querySelector("select");
   e.onchange = () => { st[k] = e.value; if (k === "glass") { Object.assign(st, GUI[e.value]); sync() } changed() };
   d.querySelector(".rst").onclick = () => { st[k] = ref[k]; if (k === "glass") Object.assign(st, GUI[st[k]]); sync(); sched() };
@@ -253,6 +265,7 @@ function differs(k) {
   return typeof ref[k] === "number" ? Math.abs(+st[k] - ref[k]) > 1e-9 : String(st[k]) !== String(ref[k]);
 }
 function vis() {   // 出す/隠す・変更の印・グループの見出しの要約
+  if ($("up_del")) $("up_del").hidden = !String(st.interior).startsWith("upload:");
   for (const [k, it] of Object.entries(items)) {
     let ok = true;
     for (const [kk, pre] of Object.entries(it.x.when || {})) if (!pre.some(p => String(st[kk]).startsWith(p))) ok = false;
@@ -322,6 +335,104 @@ async function sceneReq() {
   finally { sceneBusy = false; if (sceneAgain) { sceneAgain = false; sceneReq() } }
 }
 
+// ---- 見る人の写真:読み込んで店内に置く。このブラウザ(IndexedDB)に覚えておき、次に開いたときも使える ----
+const MAXPX = 1600, PHOTO_GROUP = "読み込んだ写真";
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("gbstudio", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function dbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => { const tx = db.transaction("photos", mode), q = fn(tx.objectStore("photos")); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); });
+}
+async function register(data) {     // 計算する側(手元のサーバー / ブラウザ内の Python)に写真を渡す → 識別番号
+  if (server) {
+    const r = await fetch("upload", { method: "POST", body: data });
+    if (!r.ok) throw new Error(await r.text());
+    return (await r.json()).id;
+  }
+  const m = await new Promise(res => { const id = ++seq; sceneWait[id] = res; w.postMessage({ type: "upload", id, data: data.slice(0) }) });
+  if (!m.pid) throw new Error(m.text || "読み込めませんでした");
+  return m.pid;
+}
+function addOption(id, name) {
+  const sel = $("c_interior"); if (!sel || sel.querySelector(`option[value="upload:${id}"]`)) return;
+  let g = [...sel.querySelectorAll("optgroup")].find(o => o.label === PHOTO_GROUP);
+  if (!g) { g = document.createElement("optgroup"); g.label = PHOTO_GROUP; sel.prepend(g) }
+  const o = document.createElement("option"); o.value = "upload:" + id; o.textContent = name; g.appendChild(o);
+  items.interior.opts["upload:" + id] = name;
+}
+async function shrink(file) {       // 長い辺 1600 px の JPEG に(スマホ写真の向きも直す)
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const k = Math.min(1, MAXPX / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Uint8Array(await (await new Promise(r => c.toBlob(r, "image/jpeg", 0.9))).arrayBuffer());
+}
+async function addPhoto(file) {
+  const old = $("st").textContent; $("st").textContent = "写真を読み込み中…";
+  try {
+    const data = await shrink(file), id = await register(data);
+    const name = file.name.replace(/\.[^.]+$/, "") || "写真";
+    try { await dbDo("readwrite", s => s.put({ id, name, data, t: Date.now() })) } catch {}
+    addOption(id, name);
+    st.interior = "upload:" + id; sync(); changed();
+  } catch (e) {
+    $("st").textContent = "この写真は読み込めませんでした(JPEG・PNG などにしてください)"; setTimeout(() => { if (/読み込めません/.test($("st").textContent)) $("st").textContent = old }, 4000);
+  }
+}
+async function initPhotos() {
+  $("up_add").onclick = () => $("up_file").click();
+  $("up_file").onchange = () => { const f = $("up_file").files[0]; $("up_file").value = ""; if (f) addPhoto(f) };
+  $("up_del").onclick = async () => {
+    const v = String(st.interior); if (!v.startsWith("upload:")) return;
+    try { await dbDo("readwrite", s => s.delete(v.slice(7))) } catch {}
+    $("c_interior").querySelector(`option[value="${v}"]`)?.remove(); delete items.interior.opts[v];
+    st.interior = ref.interior && !String(ref.interior).startsWith("upload:") ? ref.interior : DEF.interior; sync(); changed();
+  };
+  let saved = [];
+  try { saved = await dbDo("readonly", s => s.getAll()) || [] } catch (e) { console.warn("写真の保存場所を読めません", e) }
+  for (const p of saved.sort((a, b) => a.t - b.t)) {
+    try { const id = await register(p.data); addOption(id, p.name) } catch (e) { console.warn("読み込んだ写真を戻せませんでした", p.name, e) }
+  }
+}
+
+// 保存した画像(設定が埋め込まれた PNG)を画面に落とすと、その設定に戻す。ほかの画像は写真として読み込む
+async function pngSettings(file) {
+  const b = new Uint8Array(await file.arrayBuffer()), dv = new DataView(b.buffer);
+  if (b.length < 8 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+  for (let p = 8; p + 8 <= b.length;) {
+    const n = dv.getUint32(p), type = String.fromCharCode(...b.slice(p + 4, p + 8));
+    if (type === "tEXt" || type === "iTXt") {
+      const c = b.slice(p + 8, p + 8 + n), z = c.indexOf(0), k = new TextDecoder("latin1").decode(c.slice(0, z));
+      if (k === "glassblock") {
+        let body = c.slice(z + 1);
+        if (type === "iTXt") { let q = 2, zz = 0; while (zz < 2) { if (body[q] === 0) zz++; q++ } body = body.slice(q) }   // 圧縮なしの iTXt
+        try { return JSON.parse(new TextDecoder().decode(body)) } catch { return null }
+      }
+    }
+    if (type === "IEND") break;
+    p += 12 + n;
+  }
+  return null;
+}
+async function dropped(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  const s = await pngSettings(file);
+  if (s) {
+    const lost = String(s.interior || "").startsWith("upload:") && !items.interior.opts[s.interior];   // 別のブラウザで読み込んだ写真は無い
+    st = Object.assign({}, DEF, s, lost ? { interior: DEF.interior } : {}); ref = Object.assign({}, st); sync(true); draw(false);
+    $("st").textContent = "画像に入っていた設定に戻しました" + (lost ? "(背景の写真はこのブラウザに無いため、最初の写真にしました)" : ""); return
+  }
+  addPhoto(file);
+}
+addEventListener("dragover", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); document.body.classList.add("drop") } });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("drop") });
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("drop"); if (!$("app").hidden) dropped(e.dataTransfer.files[0]) });
+
 // ---- 描画は 1 枚ずつ。描いている間に操作されたら、最後の操作だけを次に描く ----
 let t0 = 0, cur = null;
 const elapsed = () => busy ? ` ${Math.round((performance.now() - t0) / 1000)} 秒` : "";
@@ -346,6 +457,8 @@ function done(m) {
   busy = false; clearInterval(tick);
   const url = URL.createObjectURL(new Blob([m.png], { type: "image/png" }));
   $("img").src = url; $("dl").href = url; $("img").dataset.st = JSON.stringify(cur.q);
+  const d = new Date(), z = n => String(n).padStart(2, "0");
+  $("dl").download = `glassblock_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;   // 設定入り(この画面に落とすと戻せる)
   $("st").textContent = (cur.hq ? "高画質 " : "下書き ") + m.dt.toFixed(1) + " 秒";
   document.querySelectorAll("#hist button").forEach(b => b.classList.remove("on"));
   next();

@@ -4,7 +4,7 @@
 import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 
-let py, key, manifest, renderFn, sceneFn;
+let py, key, manifest, renderFn, sceneFn, uploadFn;
 const say = (m) => postMessage({ type: "progress", text: m });
 
 async function fetchBytes(url) {
@@ -39,10 +39,14 @@ def render(qs, res, ss):   # 手元のサーバーと同じ入口(studio.render_
         f.write(png)
     return dt
 
+def upload():              # 見る人が読み込んだ写真(手元のサーバーの /upload と同じ studio.save_upload)
+    with open("/tmp/upload_in.jpg", "rb") as f:
+        return studio.save_upload(f.read())
+
 def scene(qs, parts):      # 3D 配置に貼る画像(手元のサーバーの /scene と同じ studio.scene_textures)
     return json.dumps(studio.scene_textures(json.loads(qs), parts.split(",")))
 `);
-  renderFn = py.globals.get("render"); sceneFn = py.globals.get("scene");
+  renderFn = py.globals.get("render"); sceneFn = py.globals.get("scene"); uploadFn = py.globals.get("upload");
   postMessage({ type: "ready", ui: JSON.parse(py.globals.get("ui")()) });
 }
 
@@ -73,9 +77,11 @@ onmessage = async (e) => {
   try {
     if (m.type === "init") { key = m.key; await init(); }
     else if (m.type === "render") await render(m);
+    else if (m.type === "upload") { py.FS.writeFile("/tmp/upload_in.jpg", new Uint8Array(m.data)); postMessage({ type: "uploaded", id: m.id, pid: uploadFn() }); }
     else if (m.type === "scene") { await ensurePhoto(m.q); postMessage({ type: "scene", id: m.id, data: JSON.parse(sceneFn(JSON.stringify(m.q), m.parts)) }); }
   } catch (err) {
-    if (m.type === "scene") return postMessage({ type: "scene", id: m.id, data: null });   // 3D の画像が作れなくても描画は止めない
+    if (m.type === "scene") return postMessage({ type: "scene", id: m.id, data: null });
+    if (m.type === "upload") return postMessage({ type: "uploaded", id: m.id, pid: null, text: String(err && err.message || err).split("\n").slice(-1)[0] });   // 3D の画像が作れなくても描画は止めない
     postMessage({ type: "error", id: m.id, text: String(err && err.message || err).split("\n").slice(-3).join("\n") });
   }
 };
