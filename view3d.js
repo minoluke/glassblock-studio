@@ -13,8 +13,8 @@ const V = (p) => new THREE.Vector3(p[0] / 1000, p[1] / 1000, -p[2] / 1000);   //
 const sub = (a, b) => a.map((v, i) => v - b[i]), add = (a, b) => a.map((v, i) => v + b[i]), mul = (a, k) => a.map(v => v * k);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => mul(a, 1 / Math.hypot(...a));
-const ACC = 0xff8a3d, LAMP = 0xffd666;
-const R_DOME = 150;                                   // 街側の景色を貼る球の半径 [m](景色は無限遠)
+const ACC = 0xff8a3d, LAMP = 0xf0b030, BG = 0xf4f4f2;
+const MAXD = 90;                                      // 視点の最大距離 [m]
 
 // ---- 画面の値 → 配置(mm)。gbsim/photo.py と同じ式 ----
 export function layout(st, geo, rect) {
@@ -44,17 +44,16 @@ export function layout(st, geo, rect) {
   return { P, T, C, aspect, corners, zi, lamp, frameW: frame, frameH: frame / aspect };
 }
 
-// 街側の景色:正距円筒の画像(studio.scene_textures の env)を球の内側に貼る
-const domeVert = `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const domeFrag = `
-uniform sampler2D map; uniform float has; varying vec3 vDir;
-void main(){
-  vec3 d = normalize(vDir);
-  float az = atan(d.x, d.z), el = asin(clamp(d.y, -1.0, 1.0));        // Python の向き (x, y, -z) の方位・仰角
-  vec2 uv = vec2(az / 6.2831853 + 0.5, el / 3.1415927 + 0.5);
-  vec3 c = has > 0.5 ? texture2D(map, uv).rgb : mix(vec3(0.16), vec3(0.32), smoothstep(-0.3, 0.6, d.y));
-  gl_FragColor = vec4(c, 1.0);
-}`;
+// 街側の景色:正距円筒の画像(studio.scene_textures の env。横 = 方位 atan(x, z)、0° が街側の正面)を、
+// three.js の映り込み用の環境(横 = atan(z, x))に並べ替える:左右を反転して 3/4 周ずらす
+function envTexture(img) {
+  const W = img.width, H = img.height, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"); x.translate(W, 0); x.scale(-1, 1);          // 反転:F(u) = img(1 − u)
+  x.drawImage(img, 0.75 * W, 0); x.drawImage(img, -0.25 * W, 0);            // out(u) = F(u + 0.75)
+  const t = new THREE.CanvasTexture(c);
+  t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 function dim(text) {
   const e = document.createElement("div"); e.className = "v3lab"; e.textContent = text;
@@ -91,12 +90,13 @@ function cameraModel() {
   return g;
 }
 
-function glowSprite() {      // 街灯:光って見える丸
+function glowSprite(rgb = [1, 0.85, 0.5]) {      // 光源:光って見える丸(白地でも見えるよう通常の重ね方)
   const c = document.createElement("canvas"); c.width = c.height = 128;
   const x = c.getContext("2d"), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, "rgba(255,255,240,1)"); gr.addColorStop(0.2, "rgba(255,230,150,0.9)"); gr.addColorStop(1, "rgba(255,200,80,0)");
+  const col = rgb.map(v => Math.round(Math.min(1, v) * 255)).join(",");
+  gr.addColorStop(0, "rgba(255,255,250,1)"); gr.addColorStop(0.18, `rgba(${col},1)`); gr.addColorStop(0.45, `rgba(${col},0.35)`); gr.addColorStop(1, `rgba(${col},0)`);
   x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
-  return new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false }));
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false }));
 }
 
 export function createView(el, geo) {
@@ -104,26 +104,29 @@ export function createView(el, geo) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   el.appendChild(renderer.domElement);
   const css = new CSS2DRenderer(); css.domElement.className = "v3css"; el.appendChild(css.domElement);
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(BG);
   const cam = new THREE.PerspectiveCamera(40, 1, 0.02, 1000);
   const ctl = new OrbitControls(cam, renderer.domElement);
-  ctl.maxDistance = R_DOME * 0.6;
+  ctl.maxDistance = MAXD;
   let raf = 0;
   const render = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; renderer.render(scene, cam); css.render(scene, cam); }); };
   ctl.addEventListener("change", render);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x404048, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(0.6, 1, 0.8); scene.add(sun);
-
-  // 街側の景色(球の内側)
-  const domeMat = new THREE.ShaderMaterial({ vertexShader: domeVert, fragmentShader: domeFrag, side: THREE.BackSide, depthWrite: false,
-    uniforms: { map: { value: null }, has: { value: 0 } } });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(R_DOME, 96, 48), domeMat);
-  dome.renderOrder = -1; scene.add(dome);
+  // ライティング(描画と同じ光):昼は空の明るさ、夜は街灯など。店内から透ける光は裏から当てる
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x707074, 1.6); scene.add(hemi);
+  const sky = new THREE.DirectionalLight(0xffffff, 1.0); scene.add(sky, sky.target);
+  const back = new THREE.DirectionalLight(0xffcc88, 0.0); scene.add(back, back.target);
+  const lampLights = [], bulbs = new THREE.Group(); scene.add(bulbs);
+  let lights = null;                  // studio.scene_textures の env(night・sky・lamps)と int(mean)
 
   // ブロックの壁(17×17):ガラスのブロック(半透明)と、暗い金属の目地。前面が z = 0、厚さ D だけ店内側
   const P = geo.W + geo.J, n = geo.n, D = geo.D / 1000, Wm = geo.W / 1000, Jm = geo.J / 1000, span = n * P / 1000;
-  const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(Wm, Wm, D),
-    new THREE.MeshStandardMaterial({ color: 0xdfeef0, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false }), n * n);
+  // ブロック:表と裏はガラス(透過・屈折・少し緑がかる・街側の景色が映る)、側面は鏡(実物と光学モデルどおり金属の塗装)
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: 0xf0faf7, metalness: 0, roughness: 0.1, transmission: 0.93, thickness: 0.03, ior: 1.5,
+    attenuationColor: new THREE.Color(0.7, 0.88, 0.82), attenuationDistance: 0.12,
+    specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6 });
+  const mirror = new THREE.MeshStandardMaterial({ color: 0xd6d6d6, metalness: 1, roughness: 0.12, envMapIntensity: 1.2 });
+  const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(Wm, Wm, D), [mirror, mirror, mirror, mirror, glass, glass], n * n);
   const m4 = new THREE.Matrix4();
   for (let i = 0, k = 0; i < n; i++) for (let j = 0; j < n; j++, k++)
     blocks.setMatrixAt(k, m4.makeTranslation((i * P + geo.W / 2) / 1000, (j * P + geo.W / 2) / 1000, -D / 2));
@@ -142,9 +145,9 @@ export function createView(el, geo) {
   let rect = null;                    // 店内の画像の範囲 [mm](studio.scene_textures の int)
 
   const camModel = cameraModel(); scene.add(camModel);
-  const bulb = glowSprite(); scene.add(bulb);
+  const bulb = glowSprite([1, 0.82, 0.45]); scene.add(bulb);
   const dyn = new THREE.Group(); scene.add(dyn);
-  let last = null, fitted = false, mode = "oblique";
+  let last = null, fitted = false, mode = "side";
 
   function clear() {
     for (const o of [...dyn.children]) { dyn.remove(o); o.traverse(x => { x.geometry?.dispose(); x.material?.dispose(); }); }
@@ -182,27 +185,70 @@ export function createView(el, geo) {
       bulb.position.copy(far); bulb.scale.setScalar(s * 2.2);
       dyn.add(lines([...seg(far, G), ...seg(G, C)], LAMP, 0.7));
     }
-    dome.position.copy(T);
+    placeLights(L, T, s);
     if (!fitted || mode === "camera") { fitted = true; view(mode); }   // カメラ視点はつまみに合わせて動く
     render();
   }
+  // 光源の置き場所:向き(無限遠)に、狙うブロックから少し離して置く
+  function placeLights(L, T, s) {
+    const size = Math.max(C3(L).distanceTo(T), 0.5), rb = Math.min(Math.max(size * 0.6, 1.5), 8);
+    sky.position.copy(T).add(new THREE.Vector3(0.3, 1, 0.8)); sky.target.position.copy(T);
+    back.position.copy(T).add(new THREE.Vector3(0, 0.2, -1)); back.target.position.copy(T);
+    lampLights.forEach((l, i) => {
+      const d = V(l.userData.dir).normalize();
+      l.position.copy(T).add(d.clone().multiplyScalar(10)); l.target.position.copy(T);
+      const b = bulbs.children[i]; if (b) { b.position.copy(T).add(d.multiplyScalar(rb)); b.scale.setScalar(s * l.userData.size); }
+    });
+  }
+  const C3 = (L) => V(L.C);
+  function setLighting() {
+    for (const l of lampLights) { scene.remove(l, l.target); l.dispose(); }
+    lampLights.length = 0;
+    for (const b of [...bulbs.children]) { bulbs.remove(b); b.material.map.dispose(); b.material.dispose(); }
+    const env = lights?.env, intm = lights?.int;
+    if (env?.night) {                // 夜:暗い空+街灯などの光源(いちばん強い街灯は道筋つきで別に描く)
+      hemi.color.setRGB(0.55, 0.6, 0.85); hemi.groundColor.setRGB(0.15, 0.15, 0.18); hemi.intensity = 0.35; sky.intensity = 0;
+      env.lamps.forEach((lp, i) => {
+        if (lp.I <= 0) return;
+        const l = new THREE.DirectionalLight(new THREE.Color(...lp.color), Math.min(2.2, 0.9 * Math.log10(1 + lp.I)));
+        l.userData = { dir: lp.dir, size: 0.6 + 0.45 * Math.log10(1 + lp.I) };
+        lampLights.push(l); scene.add(l, l.target);
+        if (i > 0 && lp.w < 0.1) { const b = glowSprite(lp.color); bulbs.add(b); } else bulbs.add(new THREE.Object3D());
+      });
+    } else {                         // 昼:空の明るさと色
+      const c = env?.sky || [0.8, 0.85, 1], m = Math.max(...c);
+      hemi.color.setRGB(c[0] / m, c[1] / m, c[2] / m); hemi.groundColor.setRGB(0.45, 0.46, 0.5); hemi.intensity = 0.9; sky.intensity = 0.8;
+    }
+    if (intm) {                      // 店内から透ける光(店内の平均の色・明るさ)
+      const m = Math.max(...intm, 1e-3), lum = 0.2126 * intm[0] + 0.7152 * intm[1] + 0.0722 * intm[2];
+      back.color.setRGB(intm[0] / m, intm[1] / m, intm[2] / m); back.intensity = Math.min(2, 2.5 * lum);
+    }
+  }
+
   function lampFar(L) {        // 街灯を描く位置(実際は無限遠。光が来る向きに少し離して置く)
     const size = Math.max(Math.hypot(...sub(L.C, L.T)) / 1000, 0.5);
-    return V(L.lamp.G).add(V(L.lamp.dir).normalize().multiplyScalar(Math.max(size * 0.9, 1.5)));
+    return V(L.lamp.G).add(V(L.lamp.dir).normalize().multiplyScalar(Math.min(Math.max(size * 0.6, 1.5), 8)));
   }
 
   // 本物の画像(店内・街側の景色)を受け取って貼る
   async function setTextures(data) {
     if (!data) return;
+    if (data.glass) {                // ガラスの表面の凹凸(描画と同じブロックの表面の傾き)
+      const t = await loadTex(data.glass.img);
+      glass.normalMap?.dispose(); glass.normalMap = t; glass.clearcoatNormalMap = t;
+      glass.normalScale.set(1, 1); glass.clearcoatNormalScale.set(1, 1); glass.needsUpdate = true;
+    }
     if (data.int) {
       const t = await loadTex(data.int.img); t.colorSpace = THREE.SRGBColorSpace;
       intMat.map?.dispose(); intMat.map = t; intMat.color.set(0xffffff); intMat.needsUpdate = true;
       rect = { x0: data.int.x0, y0: data.int.y0, w: data.int.w, h: data.int.h };
     }
     if (data.env) {
-      const t = await loadTex(data.env.img);
-      domeMat.uniforms.map.value?.dispose(); domeMat.uniforms.map.value = t; domeMat.uniforms.has.value = 1;
+      const t = await loadTex(data.env.img), e = envTexture(t.image); t.dispose();
+      scene.environment?.dispose(); scene.environment = e;                 // ガラス・目地・カメラに街側の景色が映る
     }
+    lights = { env: data.env ? { night: data.env.night, sky: data.env.sky, lamps: data.env.lamps } : lights?.env, int: data.int ? data.int.mean : lights?.int };
+    setLighting();
     if (last) update(last);
   }
 
