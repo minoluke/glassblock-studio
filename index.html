@@ -32,11 +32,12 @@ select:focus{outline:none;border-bottom-color:var(--fg)}
 .ghost{border:0;background:none;padding:0;cursor:pointer}
 .ghost:hover{color:var(--fg)}
 .ghost{margin-left:auto;color:var(--mut)}
-.uplinks{display:flex;gap:16px;margin-top:6px;font-size:12.5px}
-.uplinks button{border:0;background:none;padding:0;cursor:pointer;color:var(--fg)}
-.uplinks button::after{content:" →";color:var(--faint)}
-.uplinks button:hover{opacity:.55}
-.uplinks .del{color:var(--mut)}
+.uplinks{margin:10px 0 8px;font-size:12.5px}
+.uplinks .add{display:block;width:100%;border:1px dashed var(--faint);background:none;padding:9px 0;cursor:pointer;color:var(--fg);text-align:center}
+.uplinks .add:hover,body.drop .uplinks .add{border-color:var(--fg)}
+.uplinks .add small{display:block;color:var(--mut);font-size:11px;margin-top:1px}
+.uplinks .del{border:0;background:none;padding:0;margin-top:6px;cursor:pointer;color:var(--mut);font-size:12px}
+.uplinks .del:hover{color:var(--fg)}
 body.drop .view{outline:1px dashed var(--mut);outline-offset:-10px}
 #controls{flex:1}
 .grp>summary{list-style:none;cursor:pointer;padding:9px 24px;display:flex;gap:12px;align-items:baseline;user-select:none}
@@ -251,7 +252,7 @@ function selItem(k, l, opts, x) {
   });
   if (grp) html += "</optgroup>";
   d.innerHTML = `<div class="lab"><label for="c_${k}"${tip(x)}>${esc(l)}</label><button class="rst" title="例の値に戻す" aria-label="${esc(l)}を戻す">↺</button></div><select id="c_${k}">${html}</select>` +
-    (x.upload ? `<div class="uplinks"><button id="up_add">写真を読み込む</button><button class="del" id="up_del" hidden>この写真を消す</button><input type="file" id="up_file" accept="image/*" hidden></div>` : "");
+    (x.upload ? `<div class="uplinks"><button class="add" id="up_add">＋ 写真を読み込む<small>画面に落としても読み込めます</small></button><button class="del" id="up_del" hidden>この写真を消す</button><input type="file" id="up_file" accept="image/*" hidden></div>` : "");
   const e = d.querySelector("select");
   e.onchange = () => { st[k] = e.value; if (k === "glass") { Object.assign(st, GUI[e.value]); sync() } changed() };
   d.querySelector(".rst").onclick = () => { st[k] = ref[k]; if (k === "glass") Object.assign(st, GUI[st[k]]); sync(); sched() };
