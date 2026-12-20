@@ -104,6 +104,21 @@ input[type=range]:focus-visible{outline:1px dotted var(--mut);outline-offset:2px
 #loading{max-width:420px;margin:22vh auto;text-align:center;color:var(--mut);font-size:13px}
 .spin{width:22px;height:22px;margin:0 auto 16px;border:1px solid var(--line);border-top-color:var(--fg);border-radius:50%;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+/* スマホ:画像を上に貼り付けたまま、その下につまみ、いちばん下に 3D */
+@media (max-width:820px){
+  header{height:48px}.brand{font-size:15px}
+  .wrap{display:flex;flex-direction:column}
+  .view,.panes{display:contents}
+  #pimg{order:1;position:sticky;top:48px;z-index:4;background:var(--bg);padding:10px 14px 6px;border-bottom:1px solid var(--line)}
+  #img{max-height:34vh;width:100%}
+  #pimg .cap{margin-top:4px;min-height:0;font-size:12px}
+  #pimg .dots{margin-top:4px}
+  #pimg .acts{margin-top:6px;gap:22px;font-size:14px}
+  .panel{order:2;overflow:visible;padding-top:12px}
+  #p3d{order:3;padding:18px 14px 24px}
+  #v3{height:60vh}
+}
+@media (hover:none){.uplinks .add small{display:none}}   /* 画面に落とす操作ができない(スマホなど) */
 [hidden]{display:none!important}
 </style></head><body>
 
