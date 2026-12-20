@@ -47,6 +47,11 @@ body.drop .view{outline:1px dashed var(--mut);outline-offset:-10px}
 .grp[open] .gsum{visibility:hidden}
 .gbody{padding:0 24px 14px}
 .item{padding:4px 0}
+.more>summary{list-style:none;cursor:pointer;font-size:12.5px;padding:8px 0 4px;color:var(--mut);position:relative;user-select:none}
+.more>summary::-webkit-details-marker{display:none}
+.more:not([open])>summary::after{content:" →";color:var(--faint)}
+.more>summary:hover{color:var(--fg)}
+.more.chg>summary::before{content:"";position:absolute;left:-11px;top:1.15em;width:4px;height:4px;border-radius:50%;background:var(--fg)}
 .lab{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12.5px}
 .lab label{flex:1;position:relative}
 .lab label[title]{text-decoration:underline dotted var(--faint);text-underline-offset:3px;cursor:help}
@@ -221,9 +226,15 @@ function build() {
     d.ontoggle = foldLabel;
     const body = d.querySelector(".gbody");
     const sels = CH.filter(c => c[3] === g), add = c => body.appendChild(selItem(c[0], c[1], c[2], c[4] || {}));
-    sels.filter(c => !(c[4] || {}).after).forEach(add);            // 選択肢 → スライダー → 選択肢(after)の順
-    C.filter(c => c[6] === g).forEach(([k, l, mn, mx, s, u, , x]) => body.appendChild(rangeItem(k, l, mn, mx, s, u, x || {})));
+    sels.filter(c => !(c[4] || {}).after).forEach(add);            // 選択肢 → スライダー → 選択肢(after) → 詳細(more)の順
+    const sl = C.filter(c => c[6] === g), range = ([k, l, mn, mx, s, u, , x]) => rangeItem(k, l, mn, mx, s, u, x || {});
+    sl.filter(c => !(c[7] || {}).more).forEach(c => body.appendChild(range(c)));
     sels.filter(c => (c[4] || {}).after).forEach(add);
+    const more = sl.filter(c => (c[7] || {}).more);
+    if (more.length) {
+      const m = document.createElement("details"); m.className = "more";
+      m.innerHTML = `<summary>詳細</summary>`; more.forEach(c => m.appendChild(range(c))); body.appendChild(m);
+    }
     box.appendChild(d);
   });
   $("fold").onclick = () => { const any = [...document.querySelectorAll(".grp")].some(d => d.open); document.querySelectorAll(".grp").forEach(d => d.open = !any) };
@@ -280,6 +291,7 @@ function vis() {   // 出す/隠す・変更の印・グループの見出しの
       else if (it.x.s) parts.push(`${fmt(st[k])}${it.u === "°" ? "°" : it.u ? " " + it.u : ""}`);
     });
     d.querySelector(".gsum").textContent = parts.join(" · ");
+    d.querySelectorAll(".more").forEach(m => m.classList.toggle("chg", !!m.querySelector(".item.chg:not([hidden])")));
   });
 }
 function sync(refit) {   // refit:3D の視点も合わせ直す(プリセットなど、大きく変わるとき)
