@@ -144,8 +144,8 @@ body.hints .hint{display:block}
 <script>
 {
 const $ = id => document.getElementById(id);
-const LS = "gbstudio_pw", PREF = "gbstudio_ui";
-let key, w, G, C, CH, PRE, GUI, GEO, st, ref, version = "";
+const LS = "gbstudio_pw", PREF = "gbstudio_ui2";   // 覚えるのは「詳細」「説明」だけ(開閉と 3D の視点は毎回同じところから)
+let key, w, G, GO, C, CH, PRE, GUI, GEO, st, ref, version = "";
 let timer = null, busy = false, pending = null, seq = 0, tick = null, server = false;
 let v3 = null, v3loading = false;
 const items = {};
@@ -196,7 +196,7 @@ function fail(t) {
 }
 
 function ready(ui) {
-  ({ G, C, CH, PRE, GUI, GEO } = ui); st = Object.assign({}, ui.BASE); ref = Object.assign({}, st);
+  ({ G, GO, C, CH, PRE, GUI, GEO } = ui); st = Object.assign({}, ui.BASE); ref = Object.assign({}, st);
   $("loading").hidden = true; $("app").hidden = false;
   build(); sync(); draw(false);
   ensure3d();
@@ -211,12 +211,11 @@ function build() {
   toggle("adv", pref.adv); toggle("hints", pref.hints); document.body.classList.toggle("hints", !!pref.hints);
   $("adv").onclick = () => { pref.adv = !pref.adv; toggle("adv", pref.adv); savePref(); vis() };
   $("hints").onclick = () => { pref.hints = !pref.hints; toggle("hints", pref.hints); savePref(); document.body.classList.toggle("hints", pref.hints) };
-  const open = pref.open || { [G[0]]: true };
   const box = $("controls");
   G.forEach(g => {
-    const d = document.createElement("details"); d.className = "grp"; d.open = !!open[g];
+    const d = document.createElement("details"); d.className = "grp"; d.open = GO.includes(g);
     d.innerHTML = `<summary><span class="gname">${esc(g.split("(")[0])}</span><span class="gsum"></span></summary><div class="gbody"></div>`;
-    d.ontoggle = () => { open[g] = d.open; pref.open = open; savePref(); foldLabel() };
+    d.ontoggle = foldLabel;
     const body = d.querySelector(".gbody");
     const sels = CH.filter(c => c[3] === g), add = c => body.appendChild(selItem(c[0], c[1], c[2], c[4] || {}));
     sels.filter(c => !(c[4] || {}).after).forEach(add);            // 選択肢 → スライダー → 選択肢(after)の順
@@ -296,14 +295,14 @@ async function ensure3d() {
     const mod = await import("./view3d.js?v=" + encodeURIComponent(version));
     v3 = mod.createView($("v3"), GEO);
     $("v3msg").hidden = true; v3.update(st);
-    const vb = pref.view || "side"; v3.view(vb); markView(vb);
+    v3.view("side"); markView("side");
     sceneReq();
   } catch (e) {
     $("v3msg").textContent = "3D を読み込めませんでした(インターネットへの接続が必要です)";
   } finally { v3loading = false }
 }
 function markView(v) { document.querySelectorAll("#v3btn button").forEach(b => b.classList.toggle("on", b.dataset.v === v)) }
-document.querySelectorAll("#v3btn button").forEach(b => b.onclick = () => { if (!v3) return; pref.view = b.dataset.v; savePref(); v3.view(b.dataset.v); markView(b.dataset.v) });
+document.querySelectorAll("#v3btn button").forEach(b => b.onclick = () => { if (!v3) return; v3.view(b.dataset.v); markView(b.dataset.v) });
 
 // 3D に貼る本物の画像(ガラスの凹凸・店内・街側の景色)。関係する値が変わったときだけ、描画と同じ Python に作ってもらう
 const sceneSig = { glass: "", int: "", env: "" };
