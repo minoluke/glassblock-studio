@@ -40,7 +40,7 @@ def render(qs, res, ss):   # 手元のサーバーと同じ入口(studio.render_
     return dt
 `);
   renderFn = py.globals.get("render");
-  postMessage({ type: "ready", ui: JSON.parse(py.globals.get("ui")()) });
+  postMessage({ type: "ready", ui: JSON.parse(py.globals.get("ui")()), manifest });   // manifest:3D 配置に写真を貼るため
 }
 
 async function render(m) {
